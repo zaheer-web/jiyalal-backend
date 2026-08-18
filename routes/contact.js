@@ -4,6 +4,15 @@ const { sendContactNotification } = require("../config/mailer");
 
 const router = express.Router();
 
+// Small helper to avoid repeating the admin-key check on every route
+function checkAdmin(req, res) {
+  if (req.headers["x-admin-key"] !== process.env.ADMIN_KEY) {
+    res.status(401).json({ success: false, message: "Unauthorized" });
+    return false;
+  }
+  return true;
+}
+
 // POST /api/contact — called by the Contact page form
 router.post("/", async (req, res) => {
   try {
@@ -36,13 +45,51 @@ router.post("/", async (req, res) => {
 // GET /api/contact — admin list, protected by admin key
 router.get("/", async (req, res) => {
   try {
-    if (req.headers["x-admin-key"] !== process.env.ADMIN_KEY) {
-      return res.status(401).json({ success: false, message: "Unauthorized" });
-    }
+    if (!checkAdmin(req, res)) return;
     const contacts = await Contact.find().sort({ createdAt: -1 });
     return res.json({ success: true, contacts });
   } catch (err) {
     console.error("Error fetching contacts:", err.message);
+    return res.status(500).json({ success: false, message: "Something went wrong." });
+  }
+});
+
+// DELETE /api/contact/:id — admin delete
+router.delete("/:id", async (req, res) => {
+  try {
+    if (!checkAdmin(req, res)) return;
+
+    const deleted = await Contact.findByIdAndDelete(req.params.id);
+
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: "Contact not found." });
+    }
+
+    return res.json({ success: true, message: "Contact deleted successfully." });
+  } catch (err) {
+    console.error("Error deleting contact:", err.message);
+    return res.status(500).json({ success: false, message: "Something went wrong." });
+  }
+});
+
+// PATCH /api/contact/:id/read — admin mark as read/contacted
+router.patch("/:id/read", async (req, res) => {
+  try {
+    if (!checkAdmin(req, res)) return;
+
+    const updated = await Contact.findByIdAndUpdate(
+      req.params.id,
+      { status: "contacted" },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.status(404).json({ success: false, message: "Contact not found." });
+    }
+
+    return res.json({ success: true, contact: updated });
+  } catch (err) {
+    console.error("Error updating contact:", err.message);
     return res.status(500).json({ success: false, message: "Something went wrong." });
   }
 });
