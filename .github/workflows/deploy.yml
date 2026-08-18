@@ -1,0 +1,44 @@
+name: Deploy Backend
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: SSH and Deploy Backend
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          password: ${{ secrets.PASSWORD }}
+
+          script: |
+            # EXACT PATH as per your server
+            cd /var/www/jiyalal/backend
+
+            # Pull latest code from GitHub
+            git pull origin main
+
+            # Creating .env dynamically
+            echo "PORT=5053" > .env
+            echo "MONGODB_URI=${{ secrets.MONGODB_URI }}" >> .env
+            echo "ADMIN_KEY=${{ secrets.ADMIN_KEY }}" >> .env
+            echo "SMTP_HOST=${{ secrets.SMTP_HOST }}" >> .env
+            echo "SMTP_PORT=${{ secrets.SMTP_PORT }}" >> .env
+            echo "SMTP_USER=${{ secrets.SMTP_USER }}" >> .env
+            echo "SMTP_PASS=${{ secrets.SMTP_PASS }}" >> .env
+            echo "NOTIFY_EMAIL=${{ secrets.NOTIFY_EMAIL }}" >> .env
+
+            # Install dependencies
+            npm install
+
+            # Restart backend using PM2
+            pm2 restart jiyalal-backend || pm2 start server.js --name "jiyalal-backend"
+
+            # Save PM2 process
+            pm2 save
